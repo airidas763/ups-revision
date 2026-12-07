@@ -90,6 +90,27 @@ h2.pg{font-size:clamp(30px,4vw,44px);font-weight:700;margin-bottom:6px}
 .mustbox h3{font-size:22px;margin-bottom:6px}
 .must{margin:0;padding-left:22px}
 .must li{margin:6px 0;font-size:17px;font-weight:500}
+.mubar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.mugrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;max-width:940px}
+.mub{display:flex;gap:10px;align-items:center;text-align:left;min-height:52px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:16.5px;width:100%}
+.mub:hover:not([disabled]){border-color:var(--blue)}
+.mub.sel{border-color:var(--blue);background:var(--panel);outline:2px solid var(--blue)}
+.mub.ok{background:var(--okbg);border-color:var(--ok)}
+.mub.bad{background:var(--badbg);border-color:var(--bad)}
+.mub[disabled]{cursor:default}
+.mub b{flex:none;min-width:28px;height:28px;border-radius:4px;display:grid;place-items:center;background:var(--blue);color:var(--bg)}
+.mustat{color:var(--mute);margin:0 0 12px}
+.mulist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-width:760px}
+.mulist li{padding:8px 12px;border-radius:6px;background:var(--panel)}
+.mulist li.y{background:var(--okbg)}
+.mulist li.n{background:var(--badbg)}
+.clue{padding:10px 14px;border-left:4px solid var(--blue);background:var(--panel);border-radius:4px;margin:0 0 8px;max-width:760px}
+.gapq{border:1px solid var(--line);border-radius:8px;padding:18px 20px;max-width:820px}
+.gapq .sent{font-size:19px;line-height:2.1;margin:6px 0 14px}
+.gap{font:inherit;font-size:17px;border:0;border-bottom:2px solid var(--blue);background:var(--panel);padding:2px 6px;margin:0 2px;border-radius:3px 3px 0 0;text-align:center;min-width:4ch}
+.gap.ok{border-color:var(--ok);background:var(--okbg)}
+.gap.bad{border-color:var(--bad);background:var(--badbg)}
+.gapfb{margin-top:12px}
 .easy{display:block;font-size:15.5px;font-weight:400;margin-top:3px;opacity:.85}
 .easy b{font-weight:700}
 .cover .must li{cursor:pointer;border-radius:6px}
@@ -259,7 +280,7 @@ const CARDS=[];
 TOPICS.forEach(t=>{(t.terms||[]).forEach(([a,b],i)=>CARDS.push({id:'t|'+t.sec+'|'+a,front:a,back:b,sec:t.sec,topic:t.id,kind:'Key term',ex:isX(t,'terms',i)}));(t.studies||[]).forEach((st,i)=>CARDS.push({id:'s|'+t.sec+'|'+st.name,front:st.name,back:[st.who,st.year].filter(Boolean).join(', ')+'. '+(st.findings||''),sec:t.sec,topic:t.id,kind:'Study: who, when, what did they find?',ex:isX(t,'studies',i)}))});
 const STUDIES=[];TOPICS.forEach(t=>(t.studies||[]).forEach((st,i)=>{const y=String(st.year||'').match(/\d{4}/);STUDIES.push({...st,sec:t.sec,topic:t.id,y:y?+y[0]:9999,ex:isX(t,'studies',i)})}));STUDIES.sort((a,b)=>a.y-b.y);
 const KEY='ups-unit2-rev-v2';
-let S={ans:{},draft:{},showFb:{},seen:{},qb:{},bl:{},blt:{},step:{},lb:{},dsec:'all',qsecs:ORDER.slice(),pick:ORDER.slice(),pmode:'weak',pq:null,filt:'all',cover:false,hidef:false,core:true};
+let S={ans:{},draft:{},showFb:{},seen:{},qb:{},bl:{},blt:{},step:{},lb:{},dsec:'all',qsecs:ORDER.slice(),pick:ORDER.slice(),pmode:'weak',pq:null,filt:'all',cover:false,hidef:false,core:true,dk:{},gd:{}};
 try{const old=JSON.parse(localStorage.getItem('ups-unit2-rev-v1')||'null');if(old&&old.ans)S.ans=old.ans;Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -311,7 +332,7 @@ function drawStats(){const s=stats();$('stats').innerHTML=`<span><b>${s.seen}/${
 function nav(cur,sec){
  $('msw').innerHTML=`<button class="sw ${S.core?'on':''}" data-act="core" role="switch" aria-checked="${S.core?'true':'false'}" title="Show only your notes and what your slide questions need"><i></i>My course only</button>`;
  const due=dueCards('all').length;
- const items=[['home','Revision map'],['cards','Flashcards'+(due?` <span class="badge">${due}</span>`:'')],['quiz','Quick quiz'],['studies','Studies'],['sheet','Cheat sheet'],['exam','Exam practice']];
+ const items=[['home','Revision map'],['cards','Flashcards'+(due?` <span class="badge">${due}</span>`:'')],['quiz','Quick quiz'],['studies','Studies'],['sheet','Cheat sheet'],['exam','Exam practice'],['match','Match-up games'],['gaps','Fill the gaps']];
  $('nav').innerHTML=items.map(([h,l])=>`<a href="#${h}" class="${cur===h?'on':''}">${l}</a>`).join('')+ORDER.map(k=>`<a href="#sec-${L(k)}" class="L s${k} ${sec===k?'on':''}" title="Section ${k}: ${esc(R[k].title)}" aria-label="Section ${k}">${k}</a>`).join('')+`<span class="sp"></span><input id="search" type="search" placeholder="Search everything" aria-label="Search notes and questions" value="${esc(S.lastq||'')}">`;
 }
 function modeNote(){
@@ -401,12 +422,12 @@ function texam(t){
 }
 
 function qCard(q,solo){
- const a=S.ans[q.key],d=S.draft[q.key]??(a?a.t:'');
+ const a=S.ans[q.key],d=S.draft[q.key]??(a&&!solo?a.t:''),dkTag=S.dk&&S.dk[q.key]?'<span class="tag">Come back to this</span>':'';
  const st=a?`<span class="tag done ${a.s/q.marks>=.6?'g':'r'}">last: ${a.s}/${q.marks}</span>`:'';
- return `<article class="q s${q.sec}" id="q-${q.key}"><header><span class="qn">${q.extra?'+':esc(q.n)}</span><span class="tag cmd">${esc(q.cmd||'Recall')}</span><span class="tag">${q.marks} mark${q.marks>1?'s':''}</span>${solo?`<span class="tag">Section ${q.sec}</span>`:''}${q.extra?'<span class="tag">Exam-style scenario</span>'+XT:'<span class="tag g">From your slides</span>'}${st}</header>
+ return `<article class="q s${q.sec}${solo?' solo':''}" id="q-${q.key}"><header><span class="qn">${q.extra?'+':esc(q.n)}</span><span class="tag cmd">${esc(q.cmd||'Recall')}</span><span class="tag">${q.marks} mark${q.marks>1?'s':''}</span>${solo?`<span class="tag">Section ${q.sec}</span>`:''}${q.extra?'<span class="tag">Exam-style scenario</span>'+XT:'<span class="tag g">From your slides</span>'}${st}${dkTag}</header>
  ${q.scenario?`<p class="scen">${esc(q.scenario)}</p>`:''}<h3>${esc(q.q)}</h3>
  <textarea id="ta-${q.key}" data-k="${q.key}" placeholder="Type your answer from memory, then press Mark my answer (Ctrl+Enter)">${esc(d)}</textarea>
- <div class="row"><button class="btn pri" data-act="mark" data-k="${q.key}">Mark my answer</button><button class="btn" data-act="model" data-k="${q.key}">Show model answer</button><button class="btn ai" data-act="ai" data-k="${q.key}">Detailed feedback from Claude</button><span class="wc" id="wc-${q.key}"></span></div>
+ <div class="row"><button class="btn pri" data-act="mark" data-k="${q.key}">Mark my answer</button>${solo?`<button class="btn" data-act="dk" data-k="${q.key}">I don't know</button>`:''}<button class="btn" data-act="model" data-k="${q.key}">Show model answer</button><button class="btn ai" data-act="ai" data-k="${q.key}">Detailed feedback from Claude</button><span class="wc" id="wc-${q.key}"></span></div>
  <div class="fb" id="fb-${q.key}"></div></article>`;
 }
 function feedback(q,res){
@@ -452,6 +473,7 @@ function sheetPage(){
 }
 function pickNext(){
  let pool=QS.filter(q=>S.pick.includes(q.sec)&&qOK(q));if(!pool.length)return null;
+ if(S.pmode==='dk'){pool=pool.filter(q=>S.dk&&S.dk[q.key]);if(!pool.length)return null}
  const sc=q=>{const a=S.ans[q.key];return a?a.s/q.marks:-1};
  if(S.pmode==='todo'){const p=pool.filter(q=>!S.ans[q.key]);if(p.length)pool=p}
  if(S.pmode==='weak'){pool=pool.slice().sort((a,b)=>sc(a)-sc(b)).filter((q,i)=>i<12||sc(q)<.6).slice(0,12)}
@@ -462,8 +484,8 @@ function examPage(){
  const q=S.pq&&QBY[S.pq],n=QS.filter(qOK).length;
  return `<h2 class="pg">Exam practice</h2><p class="lead">One exam question at a time with marking and feedback. ${S.core?`${n} questions, all from your six PowerPoints.`:`${n} questions: every one from your six PowerPoints plus exam-style scenarios tagged Extra.`}</p>
  <div class="filters">${ORDER.map(k=>`<button class="chip ${S.pick.includes(k)?'on':''}" data-act="pick2" data-s="${k}">Section ${k}</button>`).join('')}</div>
- <div class="filters">${[['weak','Weakest first'],['todo','Not tried yet'],['rand','Random']].map(([k,l])=>`<button class="chip ${S.pmode===k?'on':''}" data-act="pmode" data-m="${k}">${l}</button>`).join('')}</div>
- ${q?qCard(q,true)+`<div class="row"><button class="btn hv" data-act="next">Next question</button><a class="btn" href="#${esc(q.topic)}">Revise this topic</a></div>`:`<div class="empty">Pick at least one section.</div>`}`;
+ <div class="filters">${[['weak','Weakest first'],['todo','Not tried yet'],['rand','Random'],['dk','Come back to these ('+dkCount()+')']].map(([k,l])=>`<button class="chip ${S.pmode===k?'on':''}" data-act="pmode" data-m="${k}">${l}</button>`).join('')}</div>
+ ${q?qCard(q,true)+`<div class="row"><button class="btn hv" data-act="next">Next question</button>${S.dk&&S.dk[q.key]?`<button class="btn" data-act="dkclear" data-k="${q.key}">I know it now</button>`:''}<a class="btn" href="#${esc(q.topic)}">Revise this topic</a></div>`:`<div class="empty">${S.pmode==='dk'?'Nothing saved yet. Press I don\u2019t know on any question and it will be saved here.':'Pick at least one section.'}</div>`}`;
 }
 function listPage(s){
  const F=[['all','All'],['todo','Not tried'],['weak','Under 60%'],...(S.core?[]:[['slides','From the slides'],['extra','Exam-style scenarios']])];
@@ -486,10 +508,10 @@ function route(keep){
  if(TBY[h]){html=topicPage(TBY[h]);sec=TBY[h].sec;cur=''}
  else if(m=h.match(/^sec-([a-f])$/),m&&R[m[1].toUpperCase()]){sec=m[1].toUpperCase();html=secPage(R[sec]);cur=''}
  else if(m=h.match(/^list-([a-f])$/),m&&R[m[1].toUpperCase()]){sec=m[1].toUpperCase();html=listPage(R[sec]);cur=''}
- else if(h==='cards')html=cardsPage();else if(h==='quiz')html=quizPage();else if(h==='studies')html=studiesPage();else if(h==='sheet')html=sheetPage();else if(h==='exam')html=examPage();
+ else if(h==='cards')html=cardsPage();else if(h==='quiz')html=quizPage();else if(h==='studies')html=studiesPage();else if(h==='sheet')html=sheetPage();else if(h==='exam')html=examPage();else if(h==='match')html=matchPage();else if(h==='gaps')html=gapsPage();
  else if(h==='search'&&S.lastq)html=searchView(S.lastq);else{cur='home';html=home()}
  nav(cur,sec);$('view').style.minHeight='';$('view').innerHTML=html;drawStats();
- document.querySelectorAll('.q').forEach(a=>{const k=a.id.slice(2),q=QBY[k],x=S.ans[k];if(q&&x&&S.showFb[k])feedback(q,mark(q,x.t))});
+ document.querySelectorAll('.q').forEach(a=>{const k=a.id.slice(2),q=QBY[k],x=S.ans[k];if(q&&x&&S.showFb[k]&&!a.classList.contains('solo'))feedback(q,mark(q,x.t))});
  if(pendingGoto){const el=document.getElementById(pendingGoto);pendingGoto=null;if(el)el.scrollIntoView({block:'start'})}else if(!keep)window.scrollTo(0,0);
 }
 let pendingGoto=null;
@@ -523,11 +545,11 @@ document.addEventListener('click',e=>{
  else if(a==='dextra'){const pool=CARDS.filter(c=>S.dsec==='all'||c.sec===S.dsec);DK.q=shuf(pool).slice(0,20).map(c=>c.id);DK.i=0;DK.shown=false;route(true)}
  else if(a==='pick2'){const s=b.dataset.s;S.pick=S.pick.includes(s)?S.pick.filter(x=>x!==s):[...S.pick,s];S.pq=null;save();route(true)}
  else if(a==='pmode'){S.pmode=b.dataset.m;S.pq=null;save();route(true)}
- else if(a==='next'){S.pq=pickNext();save();route(true)}
+ else if(a==='next'){S.pq=pickNext();if(S.pq){delete S.draft[S.pq];delete S.showFb[S.pq]}save();route(true)}
  else if(a==='filt'){S.filt=b.dataset.f;save();route(true)}
  else if(a==='reset')$('dlg').showModal();
  else if(a==='reset-no')$('dlg').close();
- else if(a==='reset-yes'){Object.assign(S,{ans:{},draft:{},showFb:{},seen:{},qb:{},qh:{},bl:{},blt:{},blk:{},step:{},lb:{}});try{localStorage.removeItem('ups-unit2-rev-v1')}catch(e){}save();DK=null;GQ=null;TQ=null;$('dlg').close();route()}
+ else if(a==='reset-yes'){Object.assign(S,{ans:{},draft:{},showFb:{},seen:{},qb:{},qh:{},bl:{},blt:{},blk:{},step:{},lb:{},dk:{},gd:{}});try{localStorage.removeItem('ups-unit2-rev-v1')}catch(e){}save();DK=null;GQ=null;TQ=null;$('dlg').close();route()}
 });
 function rerenderQuiz(Z){const y=window.scrollY;const vw=$('view');vw.style.minHeight=vw.offsetHeight+'px';if(Z.global){const v=$('view');v.querySelector('.qz').outerHTML=quizHtml(Z)}else{const sb=$('stepbody');if(sb)sb.innerHTML=quizHtml(Z)}window.scrollTo(0,y)}
 let dt;
@@ -544,6 +566,117 @@ document.addEventListener('keydown',e=>{
  if(qz&&/^[1-4]$/.test(e.key)){const o=qz.querySelectorAll('.opt')[+e.key-1];if(o&&!o.disabled){e.preventDefault();o.click()}}
  if(location.hash==='#cards'&&DK){if(e.key===' '&&!DK.shown){e.preventDefault();DK.shown=true;route(true)}else if(DK.shown&&/^[1-3]$/.test(e.key))rate(+e.key)}
  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.act==='show'){e.preventDefault();e.target.classList.toggle('shown')}
+});
+
+function dkCount(){return Object.keys(S.dk||{}).filter(k=>QBY[k]&&qOK(QBY[k])).length}
+function dkChip(){const c=document.querySelector('[data-act=pmode][data-m=dk]');if(c)c.textContent='Come back to these ('+dkCount()+')'}
+function cleanWho(w){return String(w||'').replace(/\s*\([^)]*\)/g,'').trim()}
+function firstSent(t,n){t=String(t||'').trim();const m=t.match(/^.*?[.!?](\s|$)/);let x=m?m[0].trim():t;return x.length>n?x.slice(0,n).replace(/\s+\S*$/,'')+'...':x}
+function maskWho(text,who){let t=String(text||'');cleanWho(who).split(/[\s,]+/).filter(w=>w.length>=3&&!/^(and|with|the)$/i.test(w)&&/^[A-Z]/.test(w)).forEach(w=>{const r=w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');t=t.replace(new RegExp('\\b'+r+"(?:'s)?\\b",'gi'),'[researcher]')});return t}
+let MU={game:'pairs',st:null,score:0,done:0};
+function muPool(){return STUDIES.filter(s=>!S.core||!s.ex)}
+function muNew(){
+ const P=muPool();
+ if(MU.game==='pairs'){
+  const sw={},sn={},pick=[];
+  shuf(P).forEach(s=>{const w=cleanWho(s.who);if(pick.length<6&&!sw[w]&&!sn[s.name]){sw[w]=1;sn[s.name]=1;pick.push({w,n:s.name})}});
+  const ix=pick.map((p,i)=>i);
+  MU.st={kind:'pairs',pick,L:shuf(ix),R:shuf(ix),done:{},selL:null,bad:0,wrong:null};
+ }else if(MU.game==='order'){
+  const used={},pick=[];
+  shuf(P.filter(s=>s.y<9999)).forEach(s=>{if(pick.length<5&&!used[s.y]){used[s.y]=1;pick.push({n:s.name,w:cleanWho(s.who),y:s.y,yr:String(s.year).replace(/\s*\(.*$/,'')})}});
+  MU.st={kind:'order',pick,order:shuf(pick.map((p,i)=>i)),chosen:[],checked:false};
+ }else{
+  const s=shuf(P)[0],w0=cleanWho(s.who),ws=[];
+  P.forEach(x=>{const w=cleanWho(x.who);if(w!==w0&&!ws.includes(w))ws.push(w)});
+  MU.st={kind:'who',s,w0,opts:shuf([w0,...shuf(ws).slice(0,3)]),clue:1,ans:null,clues:['This study was carried out in '+String(s.year).replace(/\s*\(.*$/,'')+'.','Method: '+maskWho(firstSent(s.method,260),s.who),'Finding: '+maskWho(firstSent(s.findings,260),s.who)]};
+ }
+}
+function matchPage(){
+ if(!MU.st||MU.st.kind!==MU.game)muNew();
+ const g=MU.game,st=MU.st;
+ const tabs=[['pairs','Match them up'],['order','Date order'],['who','Who am I?']].map(([k,l])=>`<button class="chip ${g===k?'on':''}" data-act="mu-game" data-g="${k}">${l}</button>`).join('');
+ let body='';
+ if(g==='pairs'){
+  const nd=Object.keys(st.done).length,all=nd===st.pick.length;
+  body=`<p class="lead">Tap a researcher, then tap the study they carried out.</p><p class="mustat">${nd} of ${st.pick.length} matched. Mistakes: ${st.bad}.</p><div class="mugrid"><div class="mucol">${st.L.map(i=>`<button class="mub ${st.done[i]?'ok':''} ${st.selL===i?'sel':''}" data-act="mu-l" data-i="${i}" ${st.done[i]?'disabled':''}>${esc(st.pick[i].w)}</button>`).join('<div style="height:10px"></div>')}</div><div class="mucol">${st.R.map(i=>`<button class="mub ${st.done[i]?'ok':''} ${st.wrong===i?'bad':''}" data-act="mu-r" data-i="${i}" ${st.done[i]?'disabled':''}>${esc(st.pick[i].n)}</button>`).join('<div style="height:10px"></div>')}</div></div>${all?`<p class="sum" style="margin-top:16px"><b>All matched${st.bad?' with '+st.bad+' mistake'+(st.bad>1?'s':''):' with no mistakes'}.</b></p>`:''}<div class="row" style="margin-top:14px"><button class="btn hv" data-act="mu-new">${all?'New round':'Skip to a new round'}</button></div>`;
+ }else if(g==='order'){
+  const sorted=st.pick.map((p,i)=>i).sort((a,b)=>st.pick[a].y-st.pick[b].y);
+  const full=st.chosen.length===st.pick.length;
+  if(!st.checked){
+   body=`<p class="lead">Tap the studies in date order, oldest first.</p><p class="mustat">${st.chosen.length} of ${st.pick.length} chosen.</p><div class="mugrid" style="grid-template-columns:minmax(0,1fr)">${st.order.map(i=>{const n=st.chosen.indexOf(i);return `<button class="mub ${n>=0?'sel':''}" data-act="mu-o" data-i="${i}" ${n>=0?'disabled':''}>${n>=0?`<b>${n+1}</b>`:''}<span>${esc(st.pick[i].n)} <span style="color:var(--mute)">(${esc(st.pick[i].w)})</span></span></button>`}).join('')}</div><div class="row" style="margin-top:14px"><button class="btn pri" data-act="mu-check" ${full?'':'disabled'}>Check my order</button><button class="btn" data-act="mu-undo" ${st.chosen.length?'':'disabled'}>Undo last</button><button class="btn" data-act="mu-new">New round</button></div>`;
+  }else{
+   const right=st.chosen.filter((c,n)=>c===sorted[n]).length;
+   body=`<p class="sum"><b>${right} of ${st.pick.length} in the right place.</b></p><p class="lbl">Correct order, oldest first</p><ul class="mulist">${sorted.map((i,n)=>`<li class="${st.chosen[n]===i?'y':'n'}"><b>${esc(st.pick[i].yr)}</b>: ${esc(st.pick[i].n)} (${esc(st.pick[i].w)})${st.chosen[n]===i?'':' <span style="color:var(--mute)">(you put this one elsewhere)</span>'}</li>`).join('')}</ul><div class="row" style="margin-top:14px"><button class="btn hv" data-act="mu-new">New round</button></div>`;
+  }
+ }else{
+  const ans=st.ans!=null;
+  body=`<p class="lead">Work out who carried out the study. The fewer clues you use, the more points you get (3, 2 or 1).</p><p class="mustat">Score: ${MU.score} points from ${MU.done} question${MU.done===1?'':'s'}.</p>${st.clues.slice(0,ans?3:st.clue).map(c=>`<p class="clue">${esc(c)}</p>`).join('')}<div class="mugrid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px">${st.opts.map((o,i)=>`<button class="mub ${ans?(o===st.w0?'ok':(st.ans===o?'bad':'')):''}" data-act="mu-w" data-i="${i}" ${ans?'disabled':''}>${esc(o)}</button>`).join('')}</div>${ans?`<p class="sum" style="margin-top:14px"><b>${st.ans===st.w0?'Correct.':'Not quite.'}</b> It was ${esc(st.w0)}: ${esc(st.s.name)}.</p>`:''}<div class="row" style="margin-top:14px">${ans?'<button class="btn hv" data-act="mu-new">Next one</button>':(st.clue<3?'<button class="btn" data-act="mu-clue">Another clue</button>':'')}</div>`;
+ }
+ return `<h2 class="pg">Match-up games</h2><div class="mubar">${tabs}</div>${body}`;
+}
+let GP={secs:ORDER.slice(),mode:'all',it:null,checked:false,right:0,done:0,last:null};
+const GSTOP=new Set('about because between behaviour people should which their there these those where while would could being every other still using after before under makes make often from with that this than then them they what when your have into such also only both more most some each very just like same even many much been were does done used uses over part level levels needs need'.split(' '));
+function gNorm(s){return String(s).toLowerCase().replace(/[^a-z0-9%]/g,'')}
+function lev(a,b){const m=a.length,n=b.length,d=[];for(let i=0;i<=m;i++)d[i]=[i];for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+function gOK(a,b){a=gNorm(a);b=gNorm(b);if(!a)return false;if(a===b)return true;if(/\d/.test(b))return false;if(a+'s'===b||a===b+'s')return true;const n=b.length;if(n<6)return false;return lev(a,b)<=(n>=10?2:1)}
+function gapPool(){const out=[];VT().forEach(t=>{if(!GP.secs.includes(t.sec))return;(t.must||[]).forEach((m,j)=>{if(S.core&&isX(t,'must',j))return;const id=t.id+'.'+j;if(GP.mode==='missed'&&!(S.gd&&S.gd[id]))return;out.push({id,t,j,text:m})})});return out}
+function makeGap(it){
+ const tw=new Set();(it.t.terms||[]).forEach(([a])=>String(a).toLowerCase().split(/[^a-z]+/).forEach(w=>{if(w.length>=4&&!GSTOP.has(w))tw.add(w)}));
+ String(it.t.title||'').toLowerCase().split(/[^a-z]+/).forEach(w=>{if(w.length>=5&&!GSTOP.has(w))tw.add(w)});
+ const toks=it.text.split(/(\s+)/),words=[];let start=true;
+ toks.forEach((tk,ix)=>{if(/^\s*$/.test(tk))return;const core=tk.replace(/^[^A-Za-z0-9]+/,'').replace(/[^A-Za-z0-9%]+$/,'');const pre=tk.slice(0,tk.indexOf(core)),suf=tk.slice(pre.length+core.length);let sc=0;const lw=core.toLowerCase();
+  if(core){if(/\d/.test(core))sc=6;else if(tw.has(lw)&&core.length>=4)sc=5;else if(/^[A-Z]/.test(core)&&!start&&core.length>=3&&!/^(UPS|The|It|In|If|On|At|He|She|They|A|An)$/.test(core))sc=4;else if(core.length>=9&&!GSTOP.has(lw))sc=3;else if(core.length>=6&&!GSTOP.has(lw))sc=2}
+  words.push({ix,tk,core,pre,suf,sc,pos:words.length});start=/[.:;?!]$/.test(tk)});
+ const nb=words.length<8?1:words.length<16?2:3;
+ const cand=words.filter(w=>w.sc>0).map(w=>({...w,r:w.sc+Math.random()*.9})).sort((a,b)=>b.r-a.r),pick=[];
+ cand.forEach(c=>{if(pick.length<nb&&!pick.some(p=>Math.abs(p.pos-c.pos)<2))pick.push(c)});
+ if(!pick.length)return null;
+ const chosen=new Set(pick.map(p=>p.ix));let n=0;const answers=[];
+ const html=toks.map((tk,ix)=>{if(!chosen.has(ix))return esc(tk);const w=pick.find(p=>p.ix===ix);answers.push(w.core);const len=Math.max(4,w.core.length+1);return esc(w.pre)+`<input class="gap" data-n="${n++}" style="width:${len}ch" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Missing word ${n}">`+esc(w.suf)}).join('');
+ return {id:it.id,t:it.t,j:it.j,html,answers};
+}
+function gapNew(){
+ const P=shuf(gapPool());GP.it=null;GP.checked=false;
+ for(const it of P){if(it.id===GP.last&&P.length>1)continue;const g=makeGap(it);if(g){GP.it=g;GP.last=it.id;break}}
+}
+function gapsPage(){
+ if(!GP.it||!gapPool().some(p=>p.id===GP.it.id))gapNew();
+ const miss=Object.keys(S.gd||{}).filter(id=>{const t=TBY[id.split('.')[0]];return t&&tOK(t)}).length;
+ const chips=ORDER.map(k=>`<button class="chip ${GP.secs.includes(k)?'on':''}" data-act="gp-sec" data-s="${k}">Section ${k}</button>`).join('');
+ const modes=[['all','All points'],['missed','Ones I missed ('+miss+')']].map(([k,l])=>`<button class="chip ${GP.mode===k?'on':''}" data-act="gp-mode" data-m="${k}">${l}</button>`).join('');
+ const it=GP.it;
+ return `<h2 class="pg">Fill the gaps</h2><p class="lead">Your Must know points with the key words taken out. Type the missing words, then check. Spelling can be slightly off for long words.</p><div class="filters">${chips}</div><div class="filters">${modes}</div><p class="mustat">Score this session: ${GP.right} fully right out of ${GP.done}.</p>${it?`<div class="gapq"><p class="crumb">${esc(it.t.title)}</p><p class="sent">${it.html}</p><div class="row"><button class="btn pri" data-act="gp-check">Check</button><button class="btn" data-act="gp-dk">I don't know</button><button class="btn hv" data-act="gp-next">Next</button></div><div class="gapfb" id="gapfb"></div></div>`:`<div class="empty">${GP.mode==='missed'?'You have not missed any yet in these sections. Try All points.':'Pick at least one section.'}</div>`}`;
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,i=+b.dataset.i,st=MU.st;
+ if(a==='dk'){const k=b.dataset.k,q=QBY[k];if(!q)return;S.dk=S.dk||{};S.dk[k]=1;save();feedback(q,null);const fb=$('fb-'+k);if(fb)fb.insertAdjacentHTML('afterbegin','<p class="adv">Saved to "Come back to these". Read the model answer, then press Next question.</p>');dkChip();return}
+ if(a==='dkclear'){const k=b.dataset.k;if(S.dk)delete S.dk[k];save();dkChip();b.remove();return}
+ if(a==='mark'){const k=b.dataset.k,q=QBY[k],x=S.ans[k];if(q&&x&&S.dk&&S.dk[k]&&x.s/q.marks>=.6){delete S.dk[k];save();dkChip()}return}
+ if(a==='mu-game'){MU.game=b.dataset.g;MU.st=null;route(true)}
+ else if(a==='mu-new'){MU.st=null;route(true)}
+ else if(a==='mu-l'&&st){st.selL=i;st.wrong=null;route(true)}
+ else if(a==='mu-r'&&st){if(st.selL==null)return;if(st.selL===i){st.done[i]=1;st.selL=null;st.wrong=null}else{st.bad++;st.wrong=i}route(true)}
+ else if(a==='mu-o'&&st){if(!st.chosen.includes(i))st.chosen.push(i);route(true)}
+ else if(a==='mu-undo'&&st){st.chosen.pop();route(true)}
+ else if(a==='mu-check'&&st){st.checked=true;route(true)}
+ else if(a==='mu-clue'&&st){st.clue=Math.min(3,st.clue+1);route(true)}
+ else if(a==='mu-w'&&st){st.ans=st.opts[i];MU.done++;if(st.ans===st.w0)MU.score+=4-st.clue;route(true)}
+ else if(a==='gp-sec'){const k=b.dataset.s;GP.secs=GP.secs.includes(k)?GP.secs.filter(x=>x!==k):[...GP.secs,k];GP.it=null;route(true)}
+ else if(a==='gp-mode'){GP.mode=b.dataset.m;GP.it=null;route(true)}
+ else if(a==='gp-next'){GP.it=null;route(true)}
+ else if(a==='gp-check'||a==='gp-dk'){
+  const it=GP.it;if(!it||GP.checked)return;GP.checked=true;const ins=[...document.querySelectorAll('.gap')];let all=true;
+  ins.forEach((inp,n)=>{const ok=a==='gp-check'&&gOK(inp.value,it.answers[n]);if(!ok){all=false;if(a==='gp-dk'||inp.value.trim()||true){inp.value=it.answers[n]}}inp.classList.add(ok?'ok':'bad');inp.disabled=true});
+  GP.done++;S.gd=S.gd||{};if(all){GP.right++;delete S.gd[it.id]}else S.gd[it.id]=1;save();
+  const easy=it.t.easy&&it.t.easy[it.j];
+  $('gapfb').innerHTML=`<p><b>${all?'All correct.':(a==='gp-dk'?'Saved to "Ones I missed". The answers are filled in.':'Not quite. The correct words are filled in and this one is saved to "Ones I missed".')}</b></p>${easy?`<p class="easy" style="opacity:1"><b>In simple words:</b> ${esc(easy)}</p>`:''}`;
+  b.blur();
+ }
+});
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||!e.target.classList||!e.target.classList.contains('gap'))return;
+ e.preventDefault();const c=document.querySelector('[data-act=gp-check]');if(c)c.click();
 });
 window.addEventListener('hashchange',()=>{if(BT){clearInterval(BT);BT=null}const f=document.activeElement&&document.activeElement.id==='search';route();if(f){const s=$('search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}});
 let mq=matchMedia('(max-width:860px)');mq.addEventListener('change',()=>{if(TBY[location.hash.slice(1)])route(true)});
