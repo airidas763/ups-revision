@@ -332,6 +332,8 @@ textarea.pp-lined{display:block;width:100%;background:#fff repeating-linear-grad
 .pp-scd{margin:0 0 10px}.pp-scd summary{cursor:pointer;color:var(--mute);font-weight:600;margin-bottom:6px}
 .pp-yr{margin:2px 0 10px;font-size:15px;font-weight:700;color:var(--acc,#2563eb);letter-spacing:.01em}
 .tag.pp-yrt{font-weight:700}
+.pp-big{margin:6px 0 10px;font-size:22px;font-weight:700;color:var(--ink)}
+.pp-big b{font-size:28px}
 </style>
 </head>
 <body>
@@ -379,7 +381,9 @@ const hasTxt=(pid,k,pages)=>!!(TC[pid]&&TC[pid][k]&&pages.every(n=>TC[pid][k][n]
 const canAI=(pid,q)=>(has(pid,'qp')||hasTxt(pid,'qp',q.qp))&&(has(pid,'ms')||hasTxt(pid,'ms',q.ms));
 const QT=(pid,id)=>TC[pid]&&TC[pid].qt&&TC[pid].qt[id];
 const scenOf=(pid,id)=>{const n=id.match(/^\d+/)[0],qs=PBY[pid].questions.filter(q=>q.id.match(/^\d+/)[0]===n);let out='';for(const q of qs){const t=QT(pid,q.id);if(t&&t.s)out=t.s;if(q.id===id)break}return out};
-async function cacheAll(pid){const p=PBY[pid];try{if(has(pid,'qp')){await layout(pid);await textOf(pid,'qp',[...new Set(p.questions.flatMap(q=>q.qp))])}if(has(pid,'ms'))await textOf(pid,'ms',[...new Set(p.questions.flatMap(q=>q.ms))])}catch(e){}}
+async function cacheAll(pid){const p=PBY[pid];try{if(has(pid,'qp')){await layout(pid);await textOf(pid,'qp',[...new Set(p.questions.flatMap(q=>q.qp))])}if(has(pid,'ms'))await msAll(pid)}catch(e){}}
+async function msAll(pid){const d=await doc(pid,'ms');if(!d)return;const t=TC[pid]&&TC[pid].ms||{},need=[];for(let n=1;n<=d.numPages;n++)if(t[n]==null)need.push(n);if(need.length)await textOf(pid,'ms',need)}
+async function autoMark(pid,q,ans){try{await msAll(pid)}catch(e){}try{return autoScore(pid,q,ans)}catch(e){return null}}
 
 async function identify(file){
  const buf=await file.arrayBuffer(),L=await pdfjs();
@@ -424,13 +428,19 @@ function list(){
 }
 
 const AUTO={qp:'Question Paper',ms:'Mark Scheme',er:'Examiner Report'};
-let AQ=Promise.resolve(false),AMISS=false,ADONE=false,ABUSY=0;
-async function fetchPdf(pid,k){const r=await fetch('papers/'+encodeURIComponent(pid+' '+AUTO[k]+'.pdf'));if(!r.ok)return null;const buf=await r.arrayBuffer(),b=new Uint8Array(buf,0,4);return b[0]===37&&b[1]===80&&b[2]===68&&b[3]===70?buf:null}
+let AQ=Promise.resolve(false),AMISS=location.protocol==='file:',ADONE=false,ABUSY=0,ATRIED=false;
+const isPdf=buf=>{const b=new Uint8Array(buf,0,4);return b[0]===37&&b[1]===80&&b[2]===68&&b[3]===70};
+async function fetchPdf(pid,k){const r=await fetch('papers/'+encodeURIComponent(pid+' '+AUTO[k]+'.pdf'));if(!r.ok)return null;const buf=await r.arrayBuffer();return isPdf(buf)?buf:null}
+function fromB64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return isPdf(u.buffer)?u.buffer:null}
 function autoLoad(kinds){
  AQ=AQ.then(async()=>{await restore();let got=false;const fresh=new Set();
-  if(location.protocol!=='file:'&&!AMISS){ABUSY++;try{
-   for(const k of kinds)for(const p of P){const key=p.id+'|'+k;if(BUF[key]||AMISS)continue;let buf=null;try{buf=await fetchPdf(p.id,k)}catch(e){buf=null}
-    if(!buf){if(!got)AMISS=true;continue}
+  {ABUSY++;try{
+   if(!ATRIED&&!window.PPDATA&&kinds.some(k=>P.some(p=>!BUF[p.id+'|'+k]))){ATRIED=true;try{await loadScript('papers/papers-data.js')}catch(e){}}
+   const D=window.PPDATA||{};
+   for(const k of kinds)for(const p of P){const key=p.id+'|'+k;if(BUF[key])continue;let buf=null;
+    if(D[key]){try{buf=fromB64(D[key])}catch(e){buf=null}}
+    else if(!AMISS){try{buf=await fetchPdf(p.id,k)}catch(e){buf=null}if(!buf)AMISS=true}
+    if(!buf)continue;
     BUF[key]={name:p.id+' '+AUTO[k]+'.pdf',buf};delete DOC[key];await dbPut(key,BUF[key]);got=true;fresh.add(p.id);const m=$('pp-load-msg');if(m)m.textContent='Loading the past papers… '+p.label}
    for(const pid of fresh)if(!QT(pid,PBY[pid].questions[0].id)||!(TC[pid]&&TC[pid].ms))await cacheAll(pid);
   }finally{ABUSY--}}
@@ -438,6 +448,80 @@ function autoLoad(kinds){
  return AQ;
 }
 const loading=()=>!ADONE||ABUSY>0;
+const AM_STOP=new Set('a an the and or of to in on for with by as at is are was were be been being it its this that these those they them their there he she his her him you your we our us i me my not no but if so than then which who whom what when where why how can could may might must should would will shall do does did done has have had having also any all some more most other such into onto from about over under very just only same each both either may e g eg etc may refer answers answer responses response include including following accept appropriate learner learners candidate candidates mark marks award one two three four linked expansion up maximum level'.split(' '));
+const AM_SYN={obedie:'obey',obeyin:'obey',obeyed:'obey',obeys:'obey',disobe:'obey',compli:'comply',comply:'comply',sancti:'punish',discip:'discip',motiva:'motiv',praise:'reward',reward:'reward',promot:'promot',anxiet:'stress',anxiou:'stress',pressu:'stress',teamwo:'team',teams:'team',collea:'team',peers:'team',confor:'conform',behavi:'behav',behavo:'behav',aggres:'aggress',violen:'aggress',safety:'safe',safely:'safe',danger:'safe',unsafe:'safe',effici:'effic',reputa:'reput',image:'reput',suspen:'suspend',dismis:'job',sacked:'job',sack:'job',fired:'job',career:'job',lose:'loss',losing:'loss',lost:'loss',loses:'loss',demote:'rank',demoti:'rank',ill:'health',illnes:'health',sick:'health',diseas:'health',argue:'conflic',arguin:'conflic',argume:'conflic',confli:'conflic',fight:'conflic',fighti:'conflic',experi:'experi',knowle:'knowle',skills:'skill',skilled:'skill',confid:'confid',morale:'morale',happy:'happi',happin:'happi',salary:'pay',wages:'pay',wage:'pay',money:'pay',warnin:'warn',warned:'warn',warns:'warn',traini:'train',trained:'train'};
+const AM_GEN=new Set('people person persons work working works worker service servic office officer behav team good make makes made help helps time feel feels thing things way ways like know knows think nice day job role roles help also well able need needs want wants situat others other give given get gets getting take takes'.split(' ').map(w=>w.length>6?w.slice(0,6):w));
+function amStem(w){w=w.toLowerCase().replace(/[^a-z]/g,'');if(w.length<3||AM_STOP.has(w))return '';const s=w.length>6?w.slice(0,6):w;return AM_SYN[s]||AM_SYN[w]||s}
+function amStems(t){return [...new Set(String(t).replace(/\b(on time|being late|turn(ing|s)? up late|late(ness)?)\b/gi,' punctual ').split(/[^A-Za-z]+/).map(amStem).filter(Boolean))]}
+function amClean(t){return String(t).replace(/\s+/g,' ').replace(/\s*\(1\)\s*/g,' ').replace(/\s+([.,;:])/g,'$1').trim().replace(/[.;,]$/,'')}
+function msBlock(pid,q){
+ const t=TC[pid]&&TC[pid].ms;if(!t)return null;
+ const txt=Object.keys(t).map(Number).sort((a,b)=>a-b).map(n=>t[n]||'').join('\n').replace(/^.*(BTEC Mark Scheme|Owner: VQ Assessment|Page \d+ of \d+|^Issue \d+\s*$|^DCL1\s*$).*$/gm,'').replace(/Section [A-Z]\s*\n/g,'\n');
+ const parts=txt.split(/Q\s*u\s*e\s*s\s*t\s*i\s*o\s*n\s+N\s*u\s*m\s*b\s*e\s*r\s+(?:Answer|Indicative\s+content)(?:\s+Mark)?/);
+ const want=q.id.toLowerCase();
+ for(const part of parts){const m=part.match(/^\s*(\d)\s?(\d)?\s*\(?\s*([a-z])?\s*\)?(?=\s)/);if(!m)continue;const id=m[1]+(m[2]||'')+(m[3]||'');if(id===want)return part.slice(m[0].length)}
+ return null;
+}
+function msParse(block,q){
+ const lv=block.search(/Level\s+(Descriptor|Mark)/);
+ const body=lv>=0?block.slice(0,lv):block;
+ const cut=body.search(/(^|\n)\s*(Accept|Do not accept)\b/i),main=(cut>=0?body.slice(0,cut):body).replace(/\s\d{1,2}\s*$/,'');
+ const segs=main.split(/•|\n\s*o\s+/),head=segs.shift()||'';
+ let bullets=segs.map(s=>s.replace(/\n[^\n•]*:\s*$/,'').replace(/\n\s*\d{1,2}\s*$/,'')).map(s=>{const ps=s.split(/\(1\)/).map(amClean).filter(x=>x.length>1);return {text:amClean(s),pieces:ps.length?ps:[amClean(s)]}}).filter(b=>b.text.length>1);
+ if(!bullets.length){const rest=amClean(head.replace(/Award[^.]*\./gi,' ').replace(/(Answers|Responses) (may|should|must) (refer to|include)( the following)?[.:]?/gi,' '));if(rest)bullets=[{text:rest,pieces:rest.split(/\s*\/\s*/).filter(Boolean),alt:true}]}
+ const levels=q.levels!=null?!!q.levels:lv>=0;
+ let bands=[];if(lv>=0&&levels){const re=/(?:^|\n)\s*(\d)\s*\n?\s*(\d{1,2})\s*[-–]\s*(\d{1,2})\b/g;let m;const seen=new Set();while((m=re.exec(block.slice(lv)))){const lo=+m[2],hi=+m[3];if(lo<=hi&&hi<=q.marks&&!seen.has(lo)){seen.add(lo);bands.push({lv:+m[1],lo,hi})}}
+  bands.sort((a,b)=>a.lo-b.lo);bands.forEach((b,i)=>b.lv=i+1);if(!bands.length||bands[bands.length-1].hi!==q.marks)bands=[]}
+ const pair=/one mark for (a |an )?[a-z ]+ and (one|a further|up to [a-z]+) marks? for/i.test(head)||/linked expansion|justification/i.test(head);
+ return {head:amClean(head),bullets,bands,levels,pair};
+}
+function amHit(K,A){if(!K.length)return false;const m=K.filter(k=>A.has(k)),n=m.length,strong=m.filter(k=>!AM_GEN.has(k)&&k.length>=4).length;if(K.length===1)return n===1;if(n>=Math.max(2,Math.ceil(K.length*.4)))return strong>=1;return K.length<=4&&strong>=1&&m.some(k=>!AM_GEN.has(k)&&k.length>=5)}
+const AM_CONN=/\b(because|therefore|this means|which means|meaning|as a result|resulting|leading to|leads to|so that|so they|so he|so she|which would|which could|this would|this could|this will|which will|due to|in order to|this is why|as this|as it)\b/gi;
+const AM_EVAL=/\b(however|on the other hand|whereas|although|though|but|overall|in conclusion|to conclude|conclusion|strength|weakness|advantage|disadvantage|more effective|less effective|most important|outweigh)\b/gi;
+function autoScore(pid,q,ans){
+ const block=msBlock(pid,q);if(!block)return null;
+ const M=msParse(block,q);if(!M.bullets.length&&!M.levels)return null;
+ const A=new Set(amStems(ans)),wc=words(ans),sents=String(ans).split(/(?<=[.!?])\s+|\n+/).filter(s=>s.trim());
+ const hits=[],miss=[];let pts=0;
+ M.bullets.forEach(b=>{const ks=b.pieces.map(p=>amStems(p)),hp=ks.map(k=>amHit(k,A));const any=hp.some(Boolean)||amHit(amStems(b.text),A);if(any)hits.push({b,hp});else miss.push(b)});
+ let s=0,lvl=null;
+ if(M.levels){
+  const conn=(String(ans).match(AM_CONN)||[]).length,ev=(String(ans).match(AM_EVAL)||[]).length;
+  const scen=(QT(pid,q.id)||{}).s||scenOf(pid,q.id)||'';const names=[...new Set((scen.match(/\b[A-Z][a-z]{2,}\b/g)||[]).filter(n=>!/^(The|This|They|He|She|His|Her|In|At|On|As|After|When|While|During|A|An|It|Explain|Discuss|Assess|Evaluate|Analyse|Describe)$/.test(n)))];
+  const ctx=names.some(n=>new RegExp('\\b'+n+'\\b').test(ans));
+  const bands=M.bands.length?M.bands.filter(b=>b.lv>0).sort((a,b)=>a.lv-b.lv):(()=>{const n=q.marks>=12?4:3,w=q.marks/n;return Array.from({length:n},(_,i)=>({lv:i+1,lo:Math.round(i*w)+1,hi:Math.round((i+1)*w)}))})();
+  if(wc<8||(!hits.length&&wc<30)){s=0;lvl=0}
+  else{
+   const qv=Math.min(hits.length,6)*2+Math.min(wc/50,5)+Math.min(conn,4)+Math.min(ev,4)*(q.marks>=9?1.2:.6)+(ctx?2:0);
+   const steps=[0,7,12,17,22],nb=bands.length;let li=0;for(let i=1;i<nb;i++)if(qv>=steps[i])li=i;
+   const hn=hits.length,cap=hn<=1?0:hn<=3?1:hn<=4?2:nb-1;li=Math.min(li,cap);
+   if(!ctx&&li>1&&names.length)li=Math.max(1,li-1);if(q.marks>=9&&ev===0&&li===nb-1)li--;
+   const B=bands[li],lo=steps[li],hi=li+1<nb?steps[li+1]:steps[li]+6;let f=Math.max(0,Math.min(1,(qv-lo)/(hi-lo)));if(hn===0)f=0;else if(hn===1)f=Math.min(f,.5);
+   s=Math.round(B.lo+(B.hi-B.lo)*f);lvl={lv:B.lv,ctx,ev,conn,names}}
+ }else{
+  hits.forEach(h=>{const cap=M.pair?Math.max(2,h.b.pieces.length):1;let g=1;
+   if(M.pair&&cap>1){const ks=amStems(h.b.text);const best=sents.map(x=>({x,n:amStems(x).filter(k=>ks.includes(k)).length})).sort((a,b)=>b.n-a.n)[0];const own=best&&words(best.x)>=9&&new RegExp(AM_CONN.source,'i').test(best.x);g=Math.min(cap,1+h.hp.slice(1).filter(Boolean).length+((own&&!h.hp.slice(1).some(Boolean))?1:0))}
+   pts+=g});
+  s=Math.min(q.marks,pts);
+ }
+ s=Math.max(0,Math.min(q.marks,s));
+ const short=t=>{t=String(t);return t.length>110?t.slice(0,110).replace(/\s+\S*$/,'')+'…':t};
+ const L=['Mark: '+s+'/'+q.marks,'Why:'];
+ if(hits.length)L.push('You made '+hits.length+' point'+(hits.length>1?'s':'')+' from the mark scheme:',...hits.slice(0,5).map(h=>'✓ '+short(h.b.pieces[0])));
+ else L.push(wc?'Your answer did not match the points in the mark scheme.':'You did not write an answer.');
+ if(lvl)L.push(lvl.lv?'This reads like a Level '+lvl.lv+' answer'+(lvl.ctx?' and it uses the scenario.':'.'):'Too short or off the point for Level 1.');
+ L.push('To get more marks:');
+ const tips=[];
+ if(s<q.marks&&miss.length)tips.push('Points you could have used:',...miss.slice(0,3).map(b=>'• '+short(b.pieces[0])));
+ if(!M.levels&&M.pair&&s<q.marks&&hits.length)tips.push('Back up each point with a linked reason, using words like because, so or which means.');
+ if(lvl&&lvl.names&&lvl.names.length&&!lvl.ctx)tips.push('Use the scenario: say what it means for '+lvl.names.slice(0,2).join(' and ')+'.');
+ if(lvl&&q.marks>=9&&!lvl.ev)tips.push('Weigh things up (however, on the other hand) and finish with a clear judgement.');
+ if(lvl&&!lvl.conn&&wc)tips.push('Explain the effects of each point: this means, as a result, which leads to.');
+ if(!tips.length)tips.push(s>=q.marks?'Nothing: that is full marks.':'Look at the mark scheme to see what else would score.');
+ L.push(...tips,'This mark was worked out automatically from the mark scheme, so check it. Tap another number if you disagree.');
+ return {s,text:L.join('\n')};
+}
+
 function blank(){return {ans:{},self:{},show:{},ai:{},mk:{},by:{}}}
 function cur(pid){const c=S.cur[pid]=S.cur[pid]||blank();['ans','self','show','ai','mk','by'].forEach(k=>c[k]=c[k]||{});return c}
 const auto=()=>S.auto2===true;
@@ -452,24 +536,24 @@ function paper(pid){
  ${!hasQ||!hasM?`<div class="mode"><div><b>${!hasQ&&!hasM?'Load this paper and its mark scheme first.':!hasQ?'Load the question paper for this sitting.':'Load the mark scheme to mark your answers.'}</b> ${QT(pid,p.questions[0].id)?'Your questions and answers are saved, but the printed pages need your PDFs again on this device.':'The questions and mark scheme pages come from your own PDF copies.'}</div><a class="btn hv" href="#papers">Load files</a></div>`:''}
  <div class="pp-bar" id="pp-bar">${barHtml(pid)}</div>
  ${(p.summary||[]).length?`<details class="pp-sum"><summary>What the examiners said about this paper</summary><ul>${p.summary.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></details>`:''}
- <p class="pp-how">Click on the dotted lines and write your answer, just like the real exam. ${sample?(auto()?'Auto-mark is on, so Claude marks each answer when you click away from it. ':'')+'When you have finished, press <b>Mark my whole paper</b> to mark everything and see the mark scheme for each question.':'When you have finished, press <b>Mark my whole paper</b>: the mark scheme then appears under each question so you can mark yourself.'}</p>
+ <p class="pp-how">Click on the dotted lines and write your answer, just like the real exam. ${auto()?'Auto-mark is on, so each answer is marked when you click away from it. ':''}When you have finished, press <b>Mark my whole paper</b>: every answer is marked against the official mark scheme, and then the mark scheme appears under each question.</p>
  <div id="pp-sheets">${hasQ?'<p class="mustat">Preparing the paper…</p>':p.questions.map(q=>ctrl(p,q,true)).join('')}</div>
  <div class="nextbar"><a class="btn" href="#papers">Back to past papers</a><span class="row"><button class="btn hv" data-pp="markall">Mark my whole paper</button><button class="btn pri" data-pp="finish">Save this attempt</button></span></div>`;
 }
 function ctrl(p,q,box){
- const c=cur(p.id),k=q.id,shown=c.show[k],self=c.self[k],hasM=has(p.id,'ms'),hasQ=has(p.id,'qp'),a=ansOf(c,k),w=words(a),busy=BUSY.has(p.id+'|'+k),stale=c.mk[k]!=null&&c.by[k]==='ai'&&c.mk[k]!==a.trim();
- const res=self!=null||c.ai[k]||busy,t=QT(p.id,k),ai=canAI(p.id,q);
+ const c=cur(p.id),k=q.id,shown=c.show[k],self=c.self[k],hasM=has(p.id,'ms'),hasQ=has(p.id,'qp'),a=ansOf(c,k),w=words(a),busy=BUSY.has(p.id+'|'+k),stale=c.mk[k]!=null&&(c.by[k]==='ai'||c.by[k]==='auto')&&c.mk[k]!==a.trim();
+ const res=self!=null||c.ai[k]||busy,t=QT(p.id,k),ai=canAI(p.id,q),by=c.by[k];
  const qbox=t?`<div class="pp-qbox">${box?(t.s?`<p class="pp-scen">${esc(t.s)}</p>`:(scenOf(p.id,k)?`<details class="pp-scd"><summary>Show the scenario</summary><p class="pp-scen">${esc(scenOf(p.id,k))}</p></details>`:'')):''}<p class="pp-qt">${esc(t.q)} <span class="pp-mk">(${q.marks} mark${q.marks>1?'s':''})</span></p></div>`:`<div class="pp-qbox"><p class="pp-qt">${esc(q.label)} <span class="pp-mk">(${q.marks} mark${q.marks>1?'s':''})</span></p><p class="pp-qhint">This is a short summary. Load your question paper on the Past papers page to see the full question here.</p></div>`;
- return `<div class="pp-ctrl ${self!=null?(self/q.marks>=.6?'pp-good':'pp-low'):''}" id="pc-${esc(k)}" data-box="${box?1:0}"><div class="pp-ch"><span class="qn">Question ${esc(qname(k))}</span><span class="tag cmd">${esc(q.cmd||'')}</span>${q.levels?'<span class="tag">Marked in levels</span>':''}${self!=null?`<span class="tag done pp-got ${self/q.marks>=.6?'g':'r'}">${self}/${q.marks}${c.by[k]==='ai'?' · Claude':c.by[k]==='blank'?' · blank':''}</span>`:''}</div>
+ return `<div class="pp-ctrl ${self!=null?(self/q.marks>=.6?'pp-good':'pp-low'):''}" id="pc-${esc(k)}" data-box="${box?1:0}"><div class="pp-ch"><span class="qn">Question ${esc(qname(k))}</span><span class="tag cmd">${esc(q.cmd||'')}</span>${q.levels?'<span class="tag">Marked in levels</span>':''}${self!=null?`<span class="tag done pp-got ${self/q.marks>=.6?'g':'r'}">${self}/${q.marks}${by==='ai'?' · Claude':by==='auto'?' · auto':by==='blank'?' · blank':''}</span>`:''}</div>
  ${box||!t?qbox:''}<p class="pp-lab"><a href="#${esc(q.topic)}">Revise: ${esc(topicTitle(q.topic))}</a></p>
  ${box?`<textarea class="pp-lined" data-pp-ans="${esc(k)}" placeholder="Write your answer to ${esc(qname(k))} here" style="min-height:${Math.min(16,3+q.marks)*32+12}px">${esc(a)}</textarea>`:''}
- ${busy?`<p class="pp-busy">Claude is marking ${esc(qname(k))}…</p>`:''}
- ${stale?`<p class="adv">You changed this answer after it was marked. ${auto()&&sample?'It will be marked again when you click away.':'Press Mark with Claude to mark it again.'}</p>`:''}
+ ${busy?`<p class="pp-busy">${sample?'Claude is marking':'Marking'} ${esc(qname(k))}…</p>`:''}
+ ${stale?`<p class="adv">You changed this answer after it was marked. ${auto()?'It will be marked again when you click away.':'Press Mark again to mark it again.'}</p>`:''}
  ${c.ai[k]&&!busy?`<div class="aiout pp-aiout" id="ppai-${esc(k)}" aria-live="polite">${aiHtml(c.ai[k])}</div>`:`<div class="aiout" id="ppai-${esc(k)}" aria-live="polite"></div>`}
- <div class="row">${ai&&(c.ai[k]||stale)?`<button class="btn ai" data-pp="ai" data-q="${esc(k)}" ${busy?'disabled':''}>Mark again with Claude</button>`:''}<span class="wc" id="pw-${esc(k)}">${w?w+' words':''}</span></div>
+ <div class="row">${ai&&(c.ai[k]||stale)?`<button class="btn ai" data-pp="ai" data-q="${esc(k)}" ${busy?'disabled':''}>${sample?'Mark again with Claude':'Mark again'}</button>`:''}<span class="wc" id="pw-${esc(k)}">${w?w+' words':''}</span></div>
  ${c.done&&hasM?`<div class="pp-ms"><p class="lbl">Mark scheme: find ${esc(qname(k))} (tap the page to zoom)</p>${q.ms.map(n=>`<div class="pp-cv" data-doc="ms" data-pid="${esc(p.id)}" data-page="${n}"><span>Loading mark scheme page ${n}…</span></div>`).join('')}
  ${q.tip?`<p class="lbl">Examiner tip</p><p class="pp-tip">${esc(q.tip)}</p>`:''}</div>`:''}
- ${c.done||res?`<p class="lbl">${c.by[k]==='ai'?'Claude gave this mark. Tap another number if you disagree:':'How many marks did you get?'}</p><div class="pp-marks">${Array.from({length:q.marks+1},(_,i)=>`<button class="chip ${self===i?'on':''}" data-pp="self" data-q="${esc(k)}" data-m="${i}">${i}</button>`).join('')}</div>`:''}</div>`;
+ ${c.done||res?`<p class="lbl">${by==='ai'?'Claude gave this mark. Tap another number if you disagree:':by==='auto'?'Marked automatically against the mark scheme. Tap another number if you disagree:':'How many marks did you get?'}</p><div class="pp-marks">${Array.from({length:q.marks+1},(_,i)=>`<button class="chip ${self===i?'on':''}" data-pp="self" data-q="${esc(k)}" data-m="${i}">${i}</button>`).join('')}</div>`:''}</div>`;
 }
 function aiHtml(t){return String(t).trim().split('\n').map(l=>l.trim()).filter(Boolean).map(l=>/^(Mark:.*|Why:|To get more marks:)$/.test(l)?`<strong>${esc(l)}</strong>`:`<span>${esc(l)}</span>`).join('')}
 function refreshCtrl(pid,qid){const el=$('pc-'+qid);if(!el)return;const p=PBY[pid],q=p.questions.find(x=>x.id===qid);el.outerHTML=ctrl(p,q,el.dataset.box==='1');observe();updBar(pid)}
@@ -477,12 +561,12 @@ const BUSY=new Set();let MQ=Promise.resolve();
 const enqueue=fn=>(MQ=MQ.then(fn,fn));
 async function markAI(pid,qid){
  const p=PBY[pid],q=p.questions.find(x=>x.id===qid),c=cur(pid),ans=ansOf(c,qid).trim(),key=pid+'|'+qid;
- if(!sample)return {code:'none'};
  if(!ans)return {code:'empty'};
  if(c.mk[qid]===ans&&c.ai[qid])return {code:'same'};
  if(BUSY.has(key))return {code:'busy'};
  BUSY.add(key);refreshCtrl(pid,qid);
  try{
+  if(!sample||!canAI(pid,q)){const r=await autoMark(pid,q,ans);if(!r)return {code:'nomatch'};c.ai[qid]=r.text;c.mk[qid]=ans;if(c.by[qid]!=='me'){c.self[qid]=r.s;c.by[qid]='auto'}save();return {code:'ok'}}
   const qt=await textOf(pid,'qp',q.qp),mt=await textOf(pid,'ms',q.ms);
   const prompt=promptFor(p,q,qt,mt,ans,qid);
   const r=await sample(prompt,{modelTier:'default'});const t=String(r.text||'').trim(),m=t.match(/Mark:\s*(\d+)\s*\/\s*\d+/);
@@ -495,16 +579,16 @@ async function markAI(pid,qid){
 function prog(t){const el=$('pp-prog');if(el)el.textContent=t}
 function needClaude(){prog('Automatic marking works when this page is opened on claude.ai. Here, press Mark my whole paper to see the mark schemes and mark yourself.')}
 async function markAll(pid){
- const p=PBY[pid],c=cur(pid);if(!sample){c.done=1;save();p.questions.forEach(q=>refreshCtrl(pid,q.id));$('pp-bar').innerHTML=barHtml(pid);prog('The mark scheme is now under each question. Tap the mark you think you got, then press Save this attempt. (Claude marking works when this page is opened on claude.ai.)');return}
+ const p=PBY[pid],c=cur(pid);
  if(markAll.run)return;markAll.run=1;
- let done=0,blanks=0,stop=null;const todo=p.questions.filter(q=>{const a=ansOf(c,q.id).trim();if(!a){if(c.by[q.id]!=='me'){c.self[q.id]=0;c.by[q.id]='blank';c.ai[q.id]=''}blanks++;return false}return canAI(pid,q)&&!(c.mk[q.id]===a&&c.ai[q.id])});
+ let done=0,blanks=0,stop=null;const todo=p.questions.filter(q=>{const a=ansOf(c,q.id).trim();if(!a){if(c.by[q.id]!=='me'){c.self[q.id]=0;c.by[q.id]='blank';c.ai[q.id]=''}blanks++;return false}return (canAI(pid,q)||has(pid,'ms'))&&!(c.mk[q.id]===a&&c.ai[q.id])});
  save();p.questions.forEach(q=>{if(!ansOf(c,q.id).trim())refreshCtrl(pid,q.id)});
- for(const q of todo){prog(`Claude is marking ${qname(q.id)} (${done+1} of ${todo.length})…`);const r=await enqueue(()=>markAI(pid,q.id));if(r&&(r.code==='rate_limited'||r.code==='not_granted')){stop=r.code;break}done++}
+ for(const q of todo){prog(`${sample?'Claude is marking':'Marking'} ${qname(q.id)} (${done+1} of ${todo.length})…`);const r=await enqueue(()=>markAI(pid,q.id));if(r&&(r.code==='rate_limited'||r.code==='not_granted')){stop=r.code;break}done++}
  markAll.run=0;if(!stop)c.done=1;save();p.questions.forEach(q=>refreshCtrl(pid,q.id));$('pp-bar').innerHTML=barHtml(pid);const s=score(pid);
  prog(stop==='rate_limited'?`Claude is busy, so marking paused after ${done} answers. Press Mark my whole paper again in a minute to carry on.`:stop==='not_granted'?'Claude marking was not allowed for this page. You can still mark yourself with the mark scheme.':`Marked: ${s.got}/${s.max} so far${blanks?` (${blanks} blank part${blanks>1?'s':''} scored 0)`:''}. Check any mark you disagree with, then press Save this attempt.`);
  updBar(pid);
 }
-async function ask(pid,qid){if(!sample){const o=$('ppai-'+qid);if(o)o.textContent='Claude marking only works when this page is opened on claude.ai. Use the mark scheme instead.';return}const c=cur(pid);if(!ansOf(c,qid).trim()){const o=$('ppai-'+qid);if(o)o.textContent='Write an answer first.';return}delete c.mk[qid];if(c.by[qid]==='me')delete c.by[qid];const r=await enqueue(()=>markAI(pid,qid));if(r&&r.code==='rate_limited')prog('Claude is busy. Try again in a minute.')}
+async function ask(pid,qid){const c=cur(pid);if(!ansOf(c,qid).trim()){const o=$('ppai-'+qid);if(o)o.textContent='Write an answer first.';return}delete c.mk[qid];if(c.by[qid]==='me')delete c.by[qid];const r=await enqueue(()=>markAI(pid,qid));if(r&&r.code==='rate_limited')prog('Claude is busy. Try again in a minute.')}
 function updBar(pid){const s=score(pid),a=$('pp-score'),b=$('pp-scnote');if(a)a.textContent=s.got+'/'+s.max;if(b)b.textContent='marked so far ('+s.marked+' of '+PBY[pid].questions.length+' parts)'}
 
 async function layout(pid){
@@ -629,7 +713,7 @@ document.addEventListener('click',e=>{
 });
 function note(t){const bar=$('pp-bar');if(!bar)return;let n=bar.nextElementSibling;if(!n||!n.classList.contains('adv')){n=document.createElement('p');n.className='adv';bar.after(n)}n.textContent=t}
 let PP_T,FO=null;
-document.addEventListener('focusout',e=>{const k=e.target.dataset&&e.target.dataset.ppAns;if(k==null)return;const m=location.hash.match(/^#paper-(.+)$/);if(!m||!PBY[m[1]])return;const pid=m[1],qid=k.split('~')[0];save();clearTimeout(FO);FO=setTimeout(()=>{const ae=document.activeElement;if(ae&&ae.dataset&&ae.dataset.ppAns&&ae.dataset.ppAns.split('~')[0]===qid)return;const c=cur(pid);refreshCtrl(pid,qid);if(!auto()||!sample||!canAI(pid,PBY[pid].questions.find(x=>x.id===qid)))return;const a=ansOf(c,qid).trim();if(!a||(c.mk[qid]===a&&c.ai[qid]))return;enqueue(()=>markAI(pid,qid)).then(r=>{if(r&&r.code==='rate_limited')prog('Claude is busy, so automatic marking paused. It will try again next time you finish an answer.')})},700)});
+document.addEventListener('focusout',e=>{const k=e.target.dataset&&e.target.dataset.ppAns;if(k==null)return;const m=location.hash.match(/^#paper-(.+)$/);if(!m||!PBY[m[1]])return;const pid=m[1],qid=k.split('~')[0];save();clearTimeout(FO);FO=setTimeout(()=>{const ae=document.activeElement;if(ae&&ae.dataset&&ae.dataset.ppAns&&ae.dataset.ppAns.split('~')[0]===qid)return;const c=cur(pid);refreshCtrl(pid,qid);if(!auto()||!(canAI(pid,PBY[pid].questions.find(x=>x.id===qid))||has(pid,'ms')))return;const a=ansOf(c,qid).trim();if(!a||(c.mk[qid]===a&&c.ai[qid]))return;enqueue(()=>markAI(pid,qid)).then(r=>{if(r&&r.code==='rate_limited')prog('Claude is busy, so automatic marking paused. It will try again next time you finish an answer.')})},700)});
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.ppAns;if(k==null)return;const m=location.hash.match(/^#paper-(.+)$/);if(!m)return;const c=S.cur[m[1]];
  if(e.target.classList.contains('pp-lined')){Object.keys(c.ans).forEach(x=>{if(x.startsWith(k+'~'))delete c.ans[x]})}
  c.ans[k]=e.target.value;const qid=k.split('~')[0],w=words(ansOf(c,qid)),el=$('pw-'+qid);if(el)el.textContent=w?w+' words':'';clearTimeout(PP_T);PP_T=setTimeout(save,400)});
@@ -663,14 +747,15 @@ function pxCard(k){
  return `<article class="q pp-x" id="px-${esc(k.replace(/[^\w-]/g,'_'))}" data-k="${esc(k)}"><header><span class="qn">${esc(qname(q.id))}</span><span class="tag cmd">${esc(q.cmd||'')}</span><span class="tag">${q.marks} mark${q.marks>1?'s':''}</span><span class="tag pp-yrt">${esc(p.label)} exam</span>${q.levels?'<span class="tag">Marked in levels</span>':''}${x.s!=null?`<span class="tag done ${x.s/q.marks>=.6?'g':'r'}">last: ${x.s}/${q.marks}</span>`:''}</header>
  <p class="pp-yr">From the ${esc(p.label)} past paper · Question ${esc(qname(q.id))}</p>
  ${scen?`<p class="pp-scen">${esc(scen)}</p>`:''}<p class="pp-qt">${esc(t.q)} <span class="pp-mk">(${q.marks} mark${q.marks>1?'s':''})</span></p>
+ ${x.s!=null&&x.ai&&!busy?`<p class="pp-big">You got <b>${x.s}/${q.marks}</b></p>`:''}
  <textarea data-px="${esc(k)}" placeholder="Type your answer from memory, then press Mark my answer" style="min-height:${Math.min(16,3+q.marks)*28}px">${esc(x.t||'')}</textarea>
  <div class="row"><button class="btn pri" data-ppx="mark" ${busy?'disabled':''}>${x.ai?'Mark again':'Mark my answer'}</button><button class="btn" data-ppx="ms">${x.show?'Hide the mark scheme':'Show the mark scheme'}</button><span class="wc" data-pxw>${w?w+' words':''}</span></div>
- ${busy?`<p class="pp-busy">Claude is marking your answer against the mark scheme…</p>`:''}
+ ${busy?`<p class="pp-busy">${sample?'Claude is marking':'Marking'} your answer against the mark scheme…</p>`:''}
  ${x.note?`<p class="adv">${esc(x.note)}</p>`:''}
  ${x.ai&&!busy?`<div class="aiout pp-aiout">${aiHtml(x.ai)}</div>`:''}
  ${x.show?`<div class="pp-ms">${hasM?`<p class="lbl">Mark scheme: find ${esc(qname(q.id))} (tap the page to zoom)</p>${q.ms.map(n=>`<div class="pp-cv" data-doc="ms" data-pid="${esc(pid)}" data-page="${n}"><span>Loading mark scheme page ${n}…</span></div>`).join('')}`:`<p class="adv">Load the ${esc(p.label)} mark scheme on the Past papers page to see the mark scheme page here.</p>`}
- ${q.tip?`<p class="lbl">Examiner tip</p><p class="pp-tip">${esc(q.tip)}</p>`:''}
- <p class="lbl">${x.by==='ai'?'Claude gave this mark. Tap another number if you disagree:':'How many marks did you get?'}</p><div class="pp-marks">${Array.from({length:q.marks+1},(_,i)=>`<button class="chip ${x.s===i?'on':''}" data-ppx="self" data-m="${i}">${i}</button>`).join('')}</div></div>`:''}
+ ${q.tip?`<p class="lbl">Examiner tip</p><p class="pp-tip">${esc(q.tip)}</p>`:''}</div>`:''}
+ ${x.s!=null||x.show?`<p class="lbl">${x.by==='ai'?'Claude gave this mark. Tap another number if you disagree:':x.by==='auto'?'Marked automatically against the mark scheme. Tap another number if you disagree:':'How many marks did you get?'}</p><div class="pp-marks">${Array.from({length:q.marks+1},(_,i)=>`<button class="chip ${x.s===i?'on':''}" data-ppx="self" data-m="${i}">${i}</button>`).join('')}</div>`:''}
 </article>`;
 }
 function pxRefresh(k){const el=document.querySelector(`.pp-x[data-k="${CSS.escape(k)}"]`);if(!el)return;el.outerHTML=pxCard(k);observe()}
@@ -678,10 +763,11 @@ async function pxMark(k){
  const r=PXK(k);if(!r)return;const {pid,p,q}=r,x=px(k),ans=(x.t||'').trim();
  if(!ans){x.note='Write an answer first.';pxRefresh(k);return}
  x.note='';
- if(!sample||!canAI(pid,q)){x.show=1;x.note=sample?'This paper’s mark scheme is not loaded on this device, so Claude cannot mark it. Compare your answer with the tip below and choose your mark.':'Claude marking works when this page is opened on claude.ai. Compare your answer with the mark scheme below and choose your mark.';save();pxRefresh(k);return}
  const key='x|'+k;if(BUSY.has(key))return;BUSY.add(key);pxRefresh(k);
- try{const qt=await textOf(pid,'qp',q.qp),mt=await textOf(pid,'ms',q.ms);const res=await sample(promptFor(p,q,qt,mt,ans,q.id),{modelTier:'default'});const t=String(res.text||'').trim(),m=t.match(/Mark:\s*(\d+)\s*\/\s*\d+/);x.ai=t;if(m){x.s=Math.min(q.marks,+m[1]);x.by='ai'}x.show=1}
- catch(e){x.note=e&&e.code==='rate_limited'?'Claude is busy. Try again in a minute.':'Could not get marking this time. Use the mark scheme below.';x.show=1}
+ const offline=async()=>{const r=await autoMark(pid,q,ans);if(r){x.ai=r.text;x.s=r.s;x.by='auto'}else{x.show=1;x.note=has(pid,'ms')?'This question could not be found in the mark scheme, so compare your answer with it below and choose your mark.':'Load this paper’s mark scheme on the Past papers page to mark this question.'}};
+ if(!sample||!canAI(pid,q)){try{await offline()}finally{BUSY.delete(key);save();pxRefresh(k)}return}
+ try{const qt=await textOf(pid,'qp',q.qp),mt=await textOf(pid,'ms',q.ms);const res=await sample(promptFor(p,q,qt,mt,ans,q.id),{modelTier:'default'});const t=String(res.text||'').trim(),m=t.match(/Mark:\s*(\d+)\s*\/\s*\d+/);x.ai=t;if(m){x.s=Math.min(q.marks,+m[1]);x.by='ai'}}
+ catch(e){await offline()}
  finally{BUSY.delete(key);save();pxRefresh(k)}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ppx]');if(!b)return;const card=b.closest('.pp-x');if(!card)return;const k=card.dataset.k,a=b.dataset.ppx,x=px(k);
